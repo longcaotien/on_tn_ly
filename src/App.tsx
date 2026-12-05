@@ -2,78 +2,62 @@ import { useEffect, useMemo, useState } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import {
-  questions,
-  topics,
-  type MultipleChoiceQuestion,
-  type Question,
-  type Topic,
-  type TrueFalseQuestion,
-} from "./questions";
+  allQuestions,
+  multipleQuestions,
+  trueFalseQuestions,
+} from "./data/questions";
+import type {
+  MultipleQuestion,
+  StudyQuestion,
+  TrueFalseQuestion,
+  VisualKind,
+} from "./data/questions";
 
-type FilterKey = "all" | "choice" | "truefalse" | "wrong" | `topic:${Topic}`;
-type ChoiceResponse = { kind: "choice"; selected: string };
-type TrueFalseResponse = { kind: "truefalse"; values: Record<string, boolean> };
-type Response = ChoiceResponse | TrueFalseResponse;
-type ResponseMap = Record<string, Response>;
+type Mode = "multiple" | "truefalse" | "review";
+type QuestionStatus = "idle" | "partial" | "correct" | "wrong";
+type UserResponse = {
+  selected?: string;
+  revealed?: boolean;
+  statementAnswers?: Record<string, boolean>;
+};
 
-const STORAGE_KEY = "song-vat-ly-11-wrong-questions";
+const WRONG_STORAGE_KEY = "song-va-anh-sang:wrong-v1";
+const questionIds = new Set(allQuestions.map((question) => question.id));
 
-function shuffle<T,>(items: T[]): T[] {
+function shuffleList<T>(items: T[]): T[] {
   const result = [...items];
   for (let index = result.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
-    [result[index], result[swapIndex]] = [result[swapIndex], result[index]];
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [result[index], result[randomIndex]] = [result[randomIndex], result[index]];
   }
   return result;
 }
 
-function makeOptionOrders(): Record<string, string[]> {
-  return Object.fromEntries(
-    questions
-      .filter((question): question is MultipleChoiceQuestion => question.kind === "choice")
-      .map((question) => [question.id, shuffle(question.options.map((option) => option.id))]),
-  );
-}
-
-function readWrongIds(): string[] {
+function readWrongQuestions(): string[] {
   if (typeof window === "undefined") return [];
   try {
-    const saved: unknown = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "[]");
-    if (!Array.isArray(saved)) return [];
-    const questionIds = new Set(questions.map((question) => question.id));
-    return saved.filter((id): id is string => typeof id === "string" && questionIds.has(id));
+    const stored = JSON.parse(window.localStorage.getItem(WRONG_STORAGE_KEY) ?? "[]");
+    return Array.isArray(stored)
+      ? stored.filter((id): id is string => typeof id === "string" && questionIds.has(id))
+      : [];
   } catch {
     return [];
   }
 }
 
-function filterQuestions(filter: FilterKey, wrongIds: string[]): Question[] {
-  if (filter === "choice") return questions.filter((question) => question.kind === "choice");
-  if (filter === "truefalse") return questions.filter((question) => question.kind === "truefalse");
-  if (filter === "wrong") return questions.filter((question) => wrongIds.includes(question.id));
-  if (filter.startsWith("topic:")) {
-    const topic = filter.slice("topic:".length);
-    return questions.filter((question) => question.topic === topic);
-  }
-  return questions;
-}
-
-function RichText({ text }: { text: string }) {
-  const parts = text.split(/(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\))/g);
-
+function MathText({ text }: { text: string }) {
+  const parts = text.split(/(\$[^$]+\$)/g);
   return (
     <>
       {parts.map((part, index) => {
-        if (part.startsWith("\\(") || part.startsWith("\\[")) {
-          const displayMode = part.startsWith("\\[");
-          const latex = part.slice(2, -2);
+        if (part.startsWith("$") && part.endsWith("$")) {
+          const math = part.slice(1, -1);
           return (
             <span
-              className={displayMode ? "math-display" : "math-inline"}
-              key={`${index}-${part}`}
+              className="math-fragment"
+              key={index}
               dangerouslySetInnerHTML={{
-                __html: katex.renderToString(latex, {
-                  displayMode,
+                __html: katex.renderToString(math, {
                   throwOnError: false,
                   strict: "ignore",
                 }),
@@ -81,623 +65,435 @@ function RichText({ text }: { text: string }) {
             />
           );
         }
-        return <span key={`${index}-${part}`}>{part}</span>;
+        return <span key={index}>{part}</span>;
       })}
     </>
   );
 }
 
-function BrandMark() {
-  return (
-    <svg viewBox="0 0 42 42" aria-hidden="true" className="brand-mark">
-      <rect x="1" y="1" width="40" height="40" rx="13" />
-      <path d="M7 22h5l3.4-8 6.2 16 4.5-11 2.8 5H35" />
-    </svg>
-  );
-}
+function Icon({ name }: { name: "arrow" | "shuffle" | "wave" | "check" | "close" }) {
+  const shared = {
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
 
-function ArrowIcon({ direction = "right" }: { direction?: "right" | "left" }) {
-  return direction === "left" ? (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M15.8 10H4.2m0 0 5-5m-5 5 5 5" />
-    </svg>
-  ) : (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M4.2 10h11.6m0 0-5-5m5 5-5 5" />
-    </svg>
-  );
-}
-
-function ShuffleIcon() {
+  if (name === "arrow") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 24 24" {...shared}>
+        <path d="M4 12h15M13 5l7 7-7 7" />
+      </svg>
+    );
+  }
+  if (name === "shuffle") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 24 24" {...shared}>
+        <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+      </svg>
+    );
+  }
+  if (name === "check") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 24 24" {...shared}>
+        <path d="m5 12 4 4L19 6" />
+      </svg>
+    );
+  }
+  if (name === "close") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 24 24" {...shared}>
+        <path d="m6 6 12 12M18 6 6 18" />
+      </svg>
+    );
+  }
   return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M3 5h2.1c3.5 0 5.2 10 8.8 10H17m0 0-2.8-2.8M17 15l-2.8 2.8M3 15h2.1c1.4 0 2.5-1.8 3.6-3.7M12.9 7c.4-1.1.9-2 1.8-2H17m0 0-2.8-2.8M17 5l-2.8 2.8" />
-    </svg>
-  );
-}
-
-function ResetIcon() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M4 6.5A6.7 6.7 0 1 1 3.3 11M4 3v3.8h3.8" />
+    <svg aria-hidden="true" viewBox="0 0 24 24" {...shared}>
+      <path d="M2 12c2.3 0 2.3-6 4.7-6s2.3 12 4.6 12 2.4-12 4.7-12 2.3 6 4.7 6H22" />
     </svg>
   );
 }
 
 function HeroWave() {
   return (
-    <svg className="hero-art" viewBox="0 0 720 380" fill="none" aria-hidden="true">
+    <svg className="hero-wave" viewBox="0 0 900 430" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Đồ thị sóng hình sin lan truyền">
       <defs>
-        <linearGradient id="waveStroke" x1="58" y1="194" x2="701" y2="194" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#D4F777" />
-          <stop offset="1" stopColor="#74D9C2" stopOpacity=".42" />
+        <linearGradient id="heroLine" x1="0" x2="1">
+          <stop offset="0" stopColor="#b9ef6a" stopOpacity="0.12" />
+          <stop offset="0.48" stopColor="#c9fb7e" />
+          <stop offset="1" stopColor="#75d9dc" />
         </linearGradient>
-        <radialGradient id="waveGlow" cx="0" cy="0" r="1" gradientTransform="matrix(180 160 -190 214 402 185)" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#4AC1A7" stopOpacity=".24" />
-          <stop offset="1" stopColor="#4AC1A7" stopOpacity="0" />
-        </radialGradient>
+        <linearGradient id="heroFill" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="#c6f879" stopOpacity="0.14" />
+          <stop offset="1" stopColor="#c6f879" stopOpacity="0" />
+        </linearGradient>
       </defs>
-      <circle cx="414" cy="190" r="205" fill="url(#waveGlow)" />
-      <g className="hero-orbit">
-        <circle cx="415" cy="188" r="157" stroke="#E8F5DE" strokeOpacity=".12" />
-        <circle cx="415" cy="188" r="117" stroke="#E8F5DE" strokeOpacity=".1" />
-        <circle cx="572" cy="188" r="4" fill="#D4F777" />
+      <g className="hero-grid">
+        {[70, 140, 210, 280, 350].map((y) => <line key={`y-${y}`} x1="0" y1={y} x2="900" y2={y} />)}
+        {[80, 190, 300, 410, 520, 630, 740, 850].map((x) => <line key={`x-${x}`} x1={x} y1="0" x2={x} y2="430" />)}
       </g>
-      <path className="hero-wave-line hero-wave-line-back" d="M46 190h89c26 0 28-89 56-89s30 178 58 178 30-178 59-178 29 178 58 178 31-178 59-178 29 178 58 178 31-89 57-89h102" />
-      <path className="hero-wave-line" d="M46 190h89c26 0 28-89 56-89s30 178 58 178 30-178 59-178 29 178 58 178 31-178 59-178 29 178 58 178 31-89 57-89h102" />
-      <path d="M46 190h628" stroke="#E8F5DE" strokeOpacity=".18" strokeDasharray="3 10" />
-      <circle cx="303" cy="101" r="4" fill="#D4F777" />
-      <circle cx="423" cy="279" r="4" fill="#74D9C2" />
+      <path className="hero-area" d="M0 215 C55 215 55 98 110 98 S165 332 220 332 275 98 330 98 385 332 440 332 495 98 550 98 605 332 660 332 715 98 770 98 825 332 880 332 L900 332 L900 215 Z" />
+      <path className="hero-wave-line hero-wave-line--back" d="M-30 215 C25 215 25 120 80 120 S135 310 190 310 245 120 300 120 355 310 410 310 465 120 520 120 575 310 630 310 685 120 740 120 795 310 850 310 905 120 960 120" />
+      <path className="hero-wave-line" d="M-30 215 C25 215 25 98 80 98 S135 332 190 332 245 98 300 98 355 332 410 332 465 98 520 98 575 332 630 332 685 98 740 98 795 332 850 332 905 98 960 98" />
+      <line className="hero-axis" x1="0" y1="215" x2="900" y2="215" />
     </svg>
   );
 }
 
-function WaveSnapshotFigure() {
-  const points = Array.from({ length: 101 }, (_, index) => {
-    const x = 72 + index * 5.2;
-    const y = 116 - Math.sin(((x - 105) / 270) * Math.PI * 2) * 51;
-    return `${index === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
-  }).join(" ");
+function makeWavePath(
+  start: number,
+  end: number,
+  center: number,
+  amplitude: number,
+  period: number,
+  shape: "cos" | "sin",
+) {
+  const points: string[] = [];
+  const step = 3;
+  for (let x = start; x <= end; x += step) {
+    const phase = ((x - start) / period) * Math.PI * 2;
+    const offset = shape === "cos" ? Math.cos(phase) : Math.sin(phase);
+    const y = center - amplitude * offset;
+    points.push(`${x === start ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`);
+  }
+  return points.join(" ");
+}
+
+function WaveDistanceVisual() {
+  const left = 88;
+  const right = 710;
+  const axisY = 148;
+  const path = makeWavePath(left, right, axisY, 55, (right - left) / 3, "cos");
+  const xTicks = [0, 25, 50, 75, 100, 125, 150];
+  const yTicks = [6, 4, 2, 0, -2, -4, -6];
 
   return (
-    <figure className="graph-figure" aria-label="Đồ thị li độ theo vị trí, biên độ 5 xentimét và bước sóng 50 xentimét">
-      <figcaption>Hình 8.1 · Dạng sóng theo vị trí</figcaption>
-      <svg viewBox="0 0 620 230" role="img" aria-hidden="true">
+    <figure className="question-visual graph-visual">
+      <div className="visual-heading">
+        <span>HÌNH 8.1</span>
+        <span>Li độ theo quãng đường</span>
+      </div>
+      <svg viewBox="0 0 760 290" role="img" aria-label="Đồ thị li độ theo quãng đường, biên độ 5 xentimét và bước sóng 50 xentimét">
         <defs>
-          <marker id="arrow-end-snapshot" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
-            <path d="M0 0 7 3.5 0 7" fill="none" stroke="#2E5550" strokeWidth="1.2" />
-          </marker>
-          <marker id="arrow-start-snapshot" markerWidth="7" markerHeight="7" refX="2" refY="3.5" orient="auto-start-reverse">
-            <path d="M7 0 0 3.5 7 7" fill="none" stroke="#2E5550" strokeWidth="1.2" />
+          <marker id="distance-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+            <path d="M0 0 8 4 0 8" fill="none" stroke="#607089" strokeWidth="1.5" />
           </marker>
         </defs>
-        <path className="graph-grid" d="M60 60h530M60 116h530M60 172h530" />
-        <path className="graph-axis" d="M60 18v176M48 116h535" />
-        <path className="graph-wave" d={points} />
-        <path className="graph-measure" d="M240 33v22M510 33v22M246 43h258" markerStart="url(#arrow-start-snapshot)" markerEnd="url(#arrow-end-snapshot)" />
-        <path className="graph-measure" d="M173 116v-51" markerEnd="url(#arrow-end-snapshot)" />
-        <text className="graph-label" x="370" y="32" textAnchor="middle">λ = 50 cm</text>
-        <text className="graph-label" x="184" y="60">A = 5 cm</text>
-        <text className="graph-small" x="25" y="64">+5</text>
-        <text className="graph-small" x="37" y="120">0</text>
-        <text className="graph-small" x="25" y="176">−5</text>
-        <text className="graph-small" x="582" y="136">x (cm)</text>
-        <text className="graph-small" x="40" y="20">u</text>
+        {yTicks.map((value) => {
+          const y = axisY - value * 11;
+          return <g key={`yt-${value}`}><line className="graph-grid-line" x1={left} y1={y} x2={right} y2={y} /><text className="graph-label graph-label--y" x={left - 18} y={y + 4}>{value}</text></g>;
+        })}
+        {xTicks.map((value) => {
+          const x = left + (value / 150) * (right - left);
+          return <g key={`xt-${value}`}><line className="graph-grid-line graph-grid-line--vertical" x1={x} y1="82" x2={x} y2="223" /><line className="graph-tick" x1={x} y1={axisY - 4} x2={x} y2={axisY + 4} /><text className="graph-label" x={x} y={axisY + 24} textAnchor="middle">{value}</text></g>;
+        })}
+        <line className="graph-axis" x1={left} y1={axisY} x2={right + 20} y2={axisY} markerEnd="url(#distance-arrow)" />
+        <line className="graph-axis" x1={left} y1="226" x2={left} y2="42" markerEnd="url(#distance-arrow)" />
+        <path className="graph-wave" d={path} />
+        <text className="graph-axis-title" x="24" y="36">Li độ (cm)</text>
+        <text className="graph-axis-title" x="592" y="250">Quãng đường (cm)</text>
+        <line className="direction-arrow" x1="340" y1="41" x2="620" y2="41" markerEnd="url(#distance-arrow)" />
+        <text className="graph-direction" x="480" y="28" textAnchor="middle">Hướng truyền sóng</text>
       </svg>
+      <figcaption>Hai đỉnh liên tiếp cách nhau một bước sóng.</figcaption>
     </figure>
   );
 }
 
-function WaveTimeFigure() {
-  const points = Array.from({ length: 101 }, (_, index) => {
-    const x = 74 + index * 5.15;
-    const y = 119 - Math.sin(((x - 74) / 309) * Math.PI * 2) * 49;
-    return `${index === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
-  }).join(" ");
+function WaveTimeVisual() {
+  const left = 86;
+  const right = 708;
+  const axisY = 143;
+  const path = makeWavePath(left, right, axisY, 55, right - left, "sin");
+  const timeTicks = ["0", "0,25", "0,5", "0,75", "1,0"];
 
   return (
-    <figure className="graph-figure" aria-label="Đồ thị li độ theo thời gian, biên độ 5 xentimét và chu kì 1 giây">
-      <figcaption>Hình 8.2 · Li độ theo thời gian</figcaption>
-      <svg viewBox="0 0 620 230" role="img" aria-hidden="true">
+    <figure className="question-visual graph-visual">
+      <div className="visual-heading">
+        <span>HÌNH 8.2</span>
+        <span>Li độ theo thời gian</span>
+      </div>
+      <svg viewBox="0 0 760 280" role="img" aria-label="Đồ thị li độ theo thời gian, biên độ 5 xentimét và chu kì 1 giây">
         <defs>
-          <marker id="arrow-end-time" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
-            <path d="M0 0 7 3.5 0 7" fill="none" stroke="#2E5550" strokeWidth="1.2" />
+          <marker id="time-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+            <path d="M0 0 8 4 0 8" fill="none" stroke="#607089" strokeWidth="1.5" />
           </marker>
         </defs>
-        <path className="graph-grid" d="M60 66h530M60 119h530M60 172h530" />
-        <path className="graph-axis" d="M60 20v174M48 119h535" />
-        <path className="graph-wave" d={points} />
-        <path className="graph-measure" d="M151 119v-49" markerEnd="url(#arrow-end-time)" />
-        <path className="graph-measure" d="M74 39v-12M383 39v-12M80 31h297" markerEnd="url(#arrow-end-time)" />
-        <text className="graph-label" x="225" y="22" textAnchor="middle">T = 1 s</text>
-        <text className="graph-label" x="92" y="68">A = 5 cm</text>
-        <text className="graph-small" x="30" y="69">+5</text>
-        <text className="graph-small" x="37" y="123">0</text>
-        <text className="graph-small" x="30" y="176">−5</text>
-        <text className="graph-small" x="584" y="138">t (s)</text>
-        <text className="graph-small" x="39" y="21">u</text>
-        <text className="graph-small" x="72" y="146">0</text>
-        <text className="graph-small" x="377" y="146">1</text>
+        {[5, 0, -5].map((value) => {
+          const y = axisY - value * 11;
+          return <g key={`yt-${value}`}><line className="graph-grid-line" x1={left} y1={y} x2={right} y2={y} /><text className="graph-label graph-label--y" x={left - 18} y={y + 4}>{value}</text></g>;
+        })}
+        {timeTicks.map((value, index) => {
+          const x = left + (index / 4) * (right - left);
+          return <g key={`tt-${value}`}><line className="graph-grid-line graph-grid-line--vertical" x1={x} y1="70" x2={x} y2="220" /><line className="graph-tick" x1={x} y1={axisY - 4} x2={x} y2={axisY + 4} /><text className="graph-label" x={x} y={axisY + 24} textAnchor="middle">{value}</text></g>;
+        })}
+        <line className="graph-axis" x1={left} y1={axisY} x2={right + 20} y2={axisY} markerEnd="url(#time-arrow)" />
+        <line className="graph-axis" x1={left} y1="224" x2={left} y2="38" markerEnd="url(#time-arrow)" />
+        <path className="graph-wave" d={path} />
+        <text className="graph-axis-title" x="26" y="34">Li độ (cm)</text>
+        <text className="graph-axis-title" x="610" y="239">Thời gian (s)</text>
       </svg>
+      <figcaption>Một chu kì hoàn chỉnh ứng với khoảng thời gian từ 0 đến 1 giây.</figcaption>
     </figure>
   );
 }
 
-function SpectrumFigure() {
-  const bands = [
-    { label: "Sóng vô tuyến", color: "#D5E9D8" },
-    { label: "Vi ba", color: "#B7DACC" },
-    { label: "Hồng ngoại", color: "#E9B79C" },
-    { label: "Ánh sáng thấy được", color: "linear-gradient(90deg, #A9D6FF, #B5E1C0, #FFE59B, #E8A4AC)" },
-    { label: "Tử ngoại", color: "#C5A9E9" },
-    { label: "Tia X", color: "#98B1DE" },
-    { label: "Tia gamma", color: "#7CA1A1" },
-  ];
-
+function SpectrumVisual() {
+  const regions = ["Tia gamma", "Tia X", "A", "Ánh sáng nhìn thấy", "B", "Sóng vô tuyến"];
   return (
-    <figure className="spectrum-figure" aria-label="Phổ điện từ từ sóng vô tuyến có bước sóng dài đến tia gamma có bước sóng ngắn">
-      <figcaption>Phổ điện từ · bước sóng giảm dần</figcaption>
-      <div className="spectrum-bands">
-        {bands.map((band) => (
-          <div className="spectrum-band" key={band.label} style={{ background: band.color }}>
-            <span>{band.label}</span>
+    <figure className="question-visual spectrum-visual">
+      <div className="visual-heading">
+        <span>THANG SÓNG ĐIỆN TỪ</span>
+        <span>theo bước sóng tăng dần</span>
+      </div>
+      <div className="spectrum-row" role="img" aria-label="Theo bước sóng tăng dần: tia gamma, tia X, A, ánh sáng nhìn thấy, B, sóng vô tuyến">
+        {regions.map((region, index) => (
+          <div className={`spectrum-cell ${index === 2 || index === 4 ? "spectrum-cell--unknown" : ""}`} key={region}>
+            <span>{region}</span>
+            {index === 3 && <i className="visible-spectrum" aria-hidden="true" />}
           </div>
         ))}
       </div>
-      <div className="spectrum-axis"><span>Bước sóng dài</span><span>Bước sóng ngắn</span></div>
+      <div className="spectrum-scale"><span>Bước sóng ngắn</span><span className="scale-line" aria-hidden="true" /><span>Bước sóng dài</span></div>
+      <figcaption>A và B là hai vùng bức xạ cần nhận diện trong phổ điện từ.</figcaption>
     </figure>
   );
 }
 
-function QuestionFigure({ question }: { question: Question }) {
-  if (!question.figure) return null;
-  if (question.figure === "rover") {
-    return (
-      <figure className="rover-figure">
-        <img src="images/mars-rover.jpg" alt="Xe tự hành khảo sát trên bề mặt đỏ của một thiên thể" />
-        <figcaption>Liên lạc vô tuyến với xe thăm dò</figcaption>
-      </figure>
-    );
-  }
-  if (question.figure === "wave-snapshot") return <WaveSnapshotFigure />;
-  if (question.figure === "wave-time") return <WaveTimeFigure />;
-  return <SpectrumFigure />;
-}
-
-function isCompleteCorrect(question: Question, response: Response | undefined): boolean {
-  if (!response) return false;
-  if (question.kind === "choice") {
-    return response.kind === "choice" && response.selected === question.answer;
-  }
-  if (response.kind !== "truefalse") return false;
-  return question.statements.every(
-    (statement) => response.values[statement.id] !== undefined && response.values[statement.id] === statement.answer,
+function RoverVisual() {
+  return (
+    <figure className="question-visual rover-visual">
+      <div className="visual-heading"><span>LIÊN LẠC KHÔNG GIAN</span><span>Sóng vô tuyến</span></div>
+      <svg viewBox="0 0 720 300" role="img" aria-label="Minh họa xe tự hành khám phá bề mặt Sao Hỏa">
+        <defs>
+          <linearGradient id="mars-sky" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#d6aa82" /><stop offset="1" stopColor="#f0c28d" /></linearGradient>
+          <linearGradient id="mars-ground" x1="0" x2="1"><stop offset="0" stopColor="#9c573e" /><stop offset="1" stopColor="#c77c4f" /></linearGradient>
+        </defs>
+        <rect width="720" height="300" rx="14" fill="url(#mars-sky)" />
+        <circle cx="590" cy="62" r="28" fill="#f4d5a4" opacity=".75" />
+        <path d="M0 202 84 151l74 42 97-77 99 84 104-92 107 82 91-50 64 31v129H0Z" fill="#b4765a" opacity=".72" />
+        <path d="M0 230 130 194l92 31 115-51 119 53 109-42 155 39v76H0Z" fill="url(#mars-ground)" />
+        <path d="M0 268c144-26 216 6 341-4s243-31 379 2v34H0Z" fill="#7a493b" opacity=".55" />
+        <g className="rover-drawing" stroke="#364354" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M284 202h193l27 43H263Z" fill="#d6d7cc" />
+          <path d="M314 202v-47h128v47" fill="#f0eee1" />
+          <path d="M328 155v-31h82l32 31" fill="#c9d0cf" />
+          <path d="M371 124V83l35-19" fill="none" />
+          <circle cx="407" cy="62" r="8" fill="#f0eee1" />
+          <path d="M316 164h-69v32h68M442 166h71v28h-71" fill="#6b90a5" />
+          <path d="M251 174h-29v14h29M513 176h27v13h-27" fill="none" />
+          <path d="M291 204 270 239M469 204l29 35" fill="none" />
+          <circle cx="290" cy="248" r="24" fill="#27313c" />
+          <circle cx="374" cy="251" r="24" fill="#27313c" />
+          <circle cx="484" cy="249" r="24" fill="#27313c" />
+          <circle cx="290" cy="248" r="8" fill="#a9a99b" stroke="none" />
+          <circle cx="374" cy="251" r="8" fill="#a9a99b" stroke="none" />
+          <circle cx="484" cy="249" r="8" fill="#a9a99b" stroke="none" />
+        </g>
+        <path d="M414 67c48-44 115-46 174-20" fill="none" stroke="#fff2d2" strokeWidth="2" strokeDasharray="5 8" opacity=".8" />
+      </svg>
+      <figcaption>Tín hiệu điều khiển được gửi qua khoảng không gian giữa Trái Đất và Sao Hỏa.</figcaption>
+    </figure>
   );
 }
 
-function isComplete(question: Question, response: Response | undefined): boolean {
-  if (!response) return false;
-  if (question.kind === "choice") return response.kind === "choice";
-  return response.kind === "truefalse" && question.statements.every((statement) => response.values[statement.id] !== undefined);
+function QuestionVisual({ visual }: { visual: VisualKind }) {
+  if (visual === "wave-distance") return <WaveDistanceVisual />;
+  if (visual === "wave-time") return <WaveTimeVisual />;
+  if (visual === "spectrum") return <SpectrumVisual />;
+  return <RoverVisual />;
 }
 
-function questionStatus(question: Question, response: Response | undefined): "empty" | "partial" | "correct" | "wrong" {
-  if (!response) return "empty";
-  if (question.kind === "choice") {
-    if (response.kind !== "choice") return "empty";
+function getQuestionStatus(
+  question: StudyQuestion,
+  response: UserResponse | undefined,
+  wrongIds: string[],
+): QuestionStatus {
+  if (wrongIds.includes(question.id)) return "wrong";
+  if (question.kind === "multiple") {
+    if (!response?.selected) return "idle";
     return response.selected === question.answer ? "correct" : "wrong";
   }
-  if (response.kind !== "truefalse") return "empty";
-  const answered = question.statements.filter((statement) => response.values[statement.id] !== undefined);
-  if (answered.some((statement) => response.values[statement.id] !== statement.answer)) return "wrong";
-  if (answered.length === question.statements.length) return "correct";
-  return answered.length > 0 ? "partial" : "empty";
-}
-
-function App() {
-  const [filter, setFilter] = useState<FilterKey>("all");
-  const [currentId, setCurrentId] = useState(questions[0]?.id ?? "");
-  const [responses, setResponses] = useState<ResponseMap>({});
-  const [wrongIds, setWrongIds] = useState<string[]>(readWrongIds);
-  const [shuffleEnabled, setShuffleEnabled] = useState(true);
-  const [optionOrders, setOptionOrders] = useState<Record<string, string[]>>(makeOptionOrders);
-
-  const visibleQuestions = useMemo(() => filterQuestions(filter, wrongIds), [filter, wrongIds]);
-  const currentIndex = Math.max(0, visibleQuestions.findIndex((question) => question.id === currentId));
-  const activeQuestion = visibleQuestions[currentIndex];
-  const activeResponse = activeQuestion ? responses[activeQuestion.id] : undefined;
-  const completedCount = visibleQuestions.filter((question) => isComplete(question, responses[question.id])).length;
-  const correctCount = visibleQuestions.filter((question) => isCompleteCorrect(question, responses[question.id])).length;
-  const completionPercent = visibleQuestions.length ? (completedCount / visibleQuestions.length) * 100 : 0;
-  const choiceCount = questions.filter((question) => question.kind === "choice").length;
-  const trueFalseCount = questions.filter((question) => question.kind === "truefalse").length;
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(wrongIds));
-    }
-  }, [wrongIds]);
-
-  useEffect(() => {
-    if (visibleQuestions.length > 0 && !visibleQuestions.some((question) => question.id === currentId)) {
-      setCurrentId(visibleQuestions[0].id);
-    }
-  }, [currentId, visibleQuestions]);
-
-  function setWrong(questionId: string, shouldAdd: boolean) {
-    setWrongIds((current) => {
-      if (shouldAdd) return current.includes(questionId) ? current : [...current, questionId];
-      return current.filter((id) => id !== questionId);
-    });
-  }
-
-  function handleFilterChange(nextFilter: FilterKey) {
-    setFilter(nextFilter);
-    const nextQuestions = filterQuestions(nextFilter, wrongIds);
-    setCurrentId(nextQuestions[0]?.id ?? "");
-
-    if (nextFilter === "wrong") {
-      setResponses((current) => {
-        const next = { ...current };
-        wrongIds.forEach((id) => delete next[id]);
-        return next;
-      });
-    }
-  }
-
-  function handleChoice(question: MultipleChoiceQuestion, selected: string) {
-    if (responses[question.id]?.kind === "choice") return;
-    setResponses((current) => ({ ...current, [question.id]: { kind: "choice", selected } }));
-    if (selected === question.answer) {
-      if (filter !== "wrong") setWrong(question.id, false);
-    } else {
-      setWrong(question.id, true);
-    }
-  }
-
-  function handleTrueFalse(question: TrueFalseQuestion, statementId: string, value: boolean) {
-    const existing = responses[question.id];
-    const currentValues = existing?.kind === "truefalse" ? existing.values : {};
-    if (currentValues[statementId] !== undefined) return;
-
-    const updatedValues = { ...currentValues, [statementId]: value };
-    const updatedResponse: TrueFalseResponse = { kind: "truefalse", values: updatedValues };
-    setResponses((current) => ({ ...current, [question.id]: updatedResponse }));
-
-    const statement = question.statements.find((item) => item.id === statementId);
-    if (statement && statement.answer !== value) {
-      setWrong(question.id, true);
-      return;
-    }
-
-    const isNowComplete = question.statements.every((item) => updatedValues[item.id] !== undefined);
-    const allCorrect = isNowComplete && question.statements.every((item) => updatedValues[item.id] === item.answer);
-    if (allCorrect && filter !== "wrong") setWrong(question.id, false);
-  }
-
-  function resetActiveQuestion() {
-    if (!activeQuestion) return;
-    setResponses((current) => {
-      const next = { ...current };
-      delete next[activeQuestion.id];
-      return next;
-    });
-  }
-
-  function refreshOptionOrder() {
-    setOptionOrders(makeOptionOrders());
-  }
-
-  function toggleShuffle() {
-    if (!shuffleEnabled) refreshOptionOrder();
-    setShuffleEnabled(!shuffleEnabled);
-  }
-
-  function moveQuestion(direction: -1 | 1) {
-    if (!activeQuestion || visibleQuestions.length < 1) return;
-    const response = responses[activeQuestion.id];
-    const targetIndex = currentIndex + direction;
-    const targetQuestion = visibleQuestions[targetIndex];
-
-    if (filter === "wrong" && direction === 1 && isCompleteCorrect(activeQuestion, response)) {
-      if (targetQuestion) setCurrentId(targetQuestion.id);
-      setWrong(activeQuestion.id, false);
-      return;
-    }
-
-    if (targetQuestion) setCurrentId(targetQuestion.id);
-  }
-
-  function scrollToPractice() {
-    document.getElementById("practice")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  function answerOrder(question: MultipleChoiceQuestion): string[] {
-    if (!shuffleEnabled) return question.options.map((option) => option.id);
-    return optionOrders[question.id] ?? question.options.map((option) => option.id);
-  }
-
-  const filterItems: { key: FilterKey; label: string; count: number }[] = [
-    { key: "all", label: "Tất cả câu hỏi", count: questions.length },
-    { key: "choice", label: "Trắc nghiệm", count: choiceCount },
-    { key: "truefalse", label: "Đúng / Sai", count: trueFalseCount },
-    { key: "wrong", label: "Câu cần ôn lại", count: wrongIds.length },
-  ];
-
-  return (
-    <div className="app-shell">
-      <header className="site-header">
-        <a className="brand-lockup" href="#top" aria-label="Vật lý 11, về đầu trang">
-          <BrandMark />
-          <span className="brand-name">VẬT LÝ <b>11</b></span>
-        </a>
-        <span className="header-caption">GÓC ÔN TẬP · CHƯƠNG SÓNG</span>
-        <button
-          className={`header-wrong-link ${filter === "wrong" ? "is-active" : ""}`}
-          onClick={() => {
-            handleFilterChange("wrong");
-            scrollToPractice();
-          }}
-        >
-          <span className="wrong-link-dot" />
-          Ôn câu sai <span className="header-wrong-count">{wrongIds.length}</span>
-        </button>
-      </header>
-
-      <main id="top">
-        <section className="hero-section" aria-labelledby="hero-title">
-          <div className="hero-inner">
-            <div className="hero-copy">
-              <p className="hero-kicker"><span /> BỘ ÔN TẬP 15 PHÚT · KHỐI 11</p>
-              <h1 id="hero-title">SÓNG <i>&amp;</i> ĐIỆN TỪ</h1>
-              <p className="hero-description">Ôn trọn bộ trắc nghiệm và đúng - sai. Chạm một lần, biết ngay mình đã hiểu tới đâu.</p>
-              <button className="hero-cta" onClick={scrollToPractice}>
-                Bắt đầu ôn tập <ArrowIcon />
-              </button>
-            </div>
-            <div className="hero-visual">
-              <HeroWave />
-              <span className="visual-caption visual-caption-top">DAO ĐỘNG</span>
-              <span className="visual-caption visual-caption-bottom">LAN TRUYỀN</span>
-            </div>
-          </div>
-          <div className="hero-bottom-rule"><span>01</span><span>VẬT LÝ · SÓNG CƠ HỌC &amp; SÓNG ĐIỆN TỪ</span><span>2026</span></div>
-        </section>
-
-        <section className="practice-section" id="practice" aria-label="Khu vực ôn tập">
-          <div className="practice-heading">
-            <div>
-              <p className="section-kicker">CHỌN CÂU HỎI · LÀM TỚI ĐÂU, BIẾT TỚI ĐÓ</p>
-              <h2>Vào guồng ôn tập</h2>
-            </div>
-            <div className="overall-progress" aria-label={`Đã hoàn thành ${completedCount} trên ${visibleQuestions.length} câu`}>
-              <div className="progress-label"><span>TIẾN ĐỘ</span><strong>{completedCount}<i> / {visibleQuestions.length}</i></strong></div>
-              <div className="progress-track"><span style={{ width: `${completionPercent}%` }} /></div>
-            </div>
-          </div>
-
-          <div className="practice-layout">
-            <aside className="study-rail" aria-label="Bộ lọc và danh sách câu hỏi">
-              <div className="rail-block">
-                <div className="rail-heading"><span>CHẾ ĐỘ LUYỆN</span><span>{visibleQuestions.length}</span></div>
-                <nav className="filter-list" aria-label="Lọc câu hỏi">
-                  {filterItems.map((item) => (
-                    <button
-                      className={`filter-button ${filter === item.key ? "is-active" : ""} ${item.key === "wrong" ? "filter-wrong" : ""}`}
-                      key={item.key}
-                      onClick={() => handleFilterChange(item.key)}
-                      aria-pressed={filter === item.key}
-                    >
-                      <span className="filter-marker" />
-                      <span>{item.label}</span>
-                      <b>{item.count}</b>
-                    </button>
-                  ))}
-                </nav>
-              </div>
-
-              <div className="rail-block topic-block">
-                <div className="rail-heading"><span>THEO CHỦ ĐỀ</span></div>
-                <nav className="filter-list topic-list" aria-label="Lọc theo chủ đề">
-                  {topics.map((topic) => {
-                    const count = questions.filter((question) => question.topic === topic).length;
-                    const key: FilterKey = `topic:${topic}`;
-                    return (
-                      <button
-                        className={`filter-button topic-button ${filter === key ? "is-active" : ""}`}
-                        key={topic}
-                        onClick={() => handleFilterChange(key)}
-                        aria-pressed={filter === key}
-                      >
-                        <span>{topic}</span><b>{count}</b>
-                      </button>
-                    );
-                  })}
-                </nav>
-              </div>
-
-              <div className="rail-block question-map-block">
-                <div className="rail-heading"><span>DANH SÁCH CÂU</span><span>{visibleQuestions.length} câu</span></div>
-                {visibleQuestions.length > 0 ? (
-                  <nav className="question-map" aria-label="Đi tới câu hỏi">
-                    {visibleQuestions.map((question) => {
-                      const attemptStatus = questionStatus(question, responses[question.id]);
-                      const status = attemptStatus === "empty" && wrongIds.includes(question.id) ? "wrong" : attemptStatus;
-                      const label = question.kind === "choice" ? String(question.number).padStart(2, "0") : `Đ${String(question.number).padStart(2, "0")}`;
-                      return (
-                        <button
-                          key={question.id}
-                          className={`map-question ${question.id === activeQuestion?.id ? "is-current" : ""} status-${status}`}
-                          onClick={() => setCurrentId(question.id)}
-                          aria-label={`${question.kind === "choice" ? "Câu" : "Đúng sai"} ${question.number}${status === "wrong" ? ", cần ôn lại" : ""}`}
-                          aria-current={question.id === activeQuestion?.id ? "step" : undefined}
-                        >
-                          <span className="map-number">{label}</span>
-                          <span className="map-question-name">{question.kind === "choice" ? "Trắc nghiệm" : "Đúng / Sai"} {question.number}</span>
-                          <span className="map-status" aria-hidden="true" />
-                        </button>
-                      );
-                    })}
-                  </nav>
-                ) : (
-                  <p className="map-empty">Chưa có câu nào trong mục này.</p>
-                )}
-              </div>
-            </aside>
-
-            <div className="question-column">
-              {activeQuestion ? (
-                <>
-                  <div className="question-toolbar">
-                    <div className="question-position"><span>{String(currentIndex + 1).padStart(2, "0")}</span><i>/</i>{String(visibleQuestions.length).padStart(2, "0")}</div>
-                    <div className="toolbar-actions">
-                      <button className={`shuffle-button ${shuffleEnabled ? "is-on" : ""}`} onClick={toggleShuffle} aria-pressed={shuffleEnabled}>
-                        <ShuffleIcon /><span>Xáo đáp án</span><i className="toggle-track"><b /></i>
-                      </button>
-                      <button className="reset-button" onClick={resetActiveQuestion} disabled={!activeResponse}>
-                        <ResetIcon /><span>Làm lại câu</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <QuestionPanel
-                    key={activeQuestion.id}
-                    question={activeQuestion}
-                    response={activeResponse}
-                    optionOrder={activeQuestion.kind === "choice" ? answerOrder(activeQuestion) : []}
-                    onChoice={handleChoice}
-                    onTrueFalse={handleTrueFalse}
-                  />
-
-                  <div className="question-navigation">
-                    <button className="nav-step nav-previous" onClick={() => moveQuestion(-1)} disabled={currentIndex === 0}>
-                      <ArrowIcon direction="left" /> <span>Câu trước</span>
-                    </button>
-                    <span className="nav-progress-note">{correctCount} câu chắc tay</span>
-                    <button className="nav-step nav-next" onClick={() => moveQuestion(1)} disabled={currentIndex >= visibleQuestions.length - 1}>
-                      <span>{filter === "wrong" && isCompleteCorrect(activeQuestion, activeResponse) ? "Đã nắm · tiếp tục" : "Câu tiếp theo"}</span><ArrowIcon />
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="empty-state">
-                  <div className="empty-wave" aria-hidden="true"><span /><span /><span /><span /><span /></div>
-                  <p className="section-kicker">KHU VỰC ÔN CÂU SAI</p>
-                  <h3>Bạn chưa có câu sai nào.</h3>
-                  <p>Khi chọn nhầm đáp án, câu hỏi sẽ tự lưu ở đây để bạn luyện lại bất cứ lúc nào.</p>
-                  <button className="hero-cta empty-cta" onClick={() => handleFilterChange("all")}>Quay lại toàn bộ câu hỏi <ArrowIcon /></button>
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-      </main>
-
-      <footer className="site-footer">
-        <BrandMark />
-        <span>ÔN TẬP VẬT LÝ 11</span>
-        <span className="footer-note">Hiểu bản chất, nhớ công thức.</span>
-      </footer>
-    </div>
+  const answers = response?.statementAnswers ?? {};
+  const answered = Object.keys(answers).length;
+  if (answered === 0) return "idle";
+  const hasIncorrect = question.statements.some(
+    (statement) => answers[statement.id] !== undefined && answers[statement.id] !== statement.answer,
   );
+  if (hasIncorrect) return "wrong";
+  return answered === question.statements.length ? "correct" : "partial";
 }
 
-function QuestionPanel({
-  question,
-  response,
-  optionOrder,
-  onChoice,
-  onTrueFalse,
+function questionIsComplete(question: StudyQuestion, response: UserResponse | undefined) {
+  if (question.kind === "multiple") return Boolean(response?.selected);
+  return Object.keys(response?.statementAnswers ?? {}).length === question.statements.length;
+}
+
+function questionIsCorrect(question: StudyQuestion, response: UserResponse | undefined) {
+  if (question.kind === "multiple") return response?.selected === question.answer;
+  const answers = response?.statementAnswers ?? {};
+  return question.statements.every((statement) => answers[statement.id] === statement.answer);
+}
+
+function questionDisplayNumber(question: StudyQuestion) {
+  const number = String(question.number).padStart(2, "0");
+  return question.kind === "multiple" ? number : `Đ${question.number}`;
+}
+
+function QuestionNavigator({
+  questions,
+  activeIndex,
+  responses,
+  wrongIds,
+  onSelect,
+  mobile = false,
 }: {
-  question: Question;
-  response: Response | undefined;
-  optionOrder: string[];
-  onChoice: (question: MultipleChoiceQuestion, selected: string) => void;
-  onTrueFalse: (question: TrueFalseQuestion, statementId: string, value: boolean) => void;
+  questions: StudyQuestion[];
+  activeIndex: number;
+  responses: Record<string, UserResponse>;
+  wrongIds: string[];
+  onSelect: (index: number) => void;
+  mobile?: boolean;
 }) {
-  const completed = isComplete(question, response);
-  const allCorrect = isCompleteCorrect(question, response);
-  const label = question.kind === "choice" ? `CÂU ${String(question.number).padStart(2, "0")}` : `ĐÚNG / SAI ${String(question.number).padStart(2, "0")}`;
+  const groups = useMemo(() => {
+    const result = new Map<string, Array<{ question: StudyQuestion; index: number }>>();
+    questions.forEach((question, index) => {
+      const group = result.get(question.chapter) ?? [];
+      group.push({ question, index });
+      result.set(question.chapter, group);
+    });
+    return Array.from(result.entries());
+  }, [questions]);
 
-  return (
-    <article className={`question-panel ${question.kind === "truefalse" ? "is-truefalse" : ""}`}>
-      <header className="question-panel-head">
-        <div className="question-meta"><span>{label}</span><i />{question.kind === "choice" ? "TRẮC NGHIỆM" : "ĐÚNG / SAI"}<i />{question.topic.toUpperCase()}</div>
-        <div className="question-score-mark" aria-hidden="true">{String(question.number).padStart(2, "0")}</div>
-      </header>
-
-      <div className={`question-intro ${question.figure ? "has-figure" : ""} ${question.figure === "spectrum" ? "figure-wide" : ""}`}>
-        <div className="prompt-copy"><h3><RichText text={question.prompt} /></h3></div>
-        {question.figure && <div className="prompt-figure"><QuestionFigure question={question} /></div>}
-      </div>
-
-      {question.kind === "choice" ? (
-        <ChoiceAnswers question={question} response={response} optionOrder={optionOrder} onChoice={onChoice} />
-      ) : (
-        <TrueFalseAnswers question={question} response={response} onAnswer={onTrueFalse} />
-      )}
-
-      {question.kind === "truefalse" && completed && (
-        <div className={`completed-note ${allCorrect ? "is-correct" : "is-incorrect"}`} role="status">
-          <span className="completed-icon">{allCorrect ? "✓" : "!"}</span>
-          <div>
-            <strong>{allCorrect ? "Câu này đã chắc." : "Câu này cần xem lại."}</strong>
-            <p>{allCorrect ? "Bạn đã trả lời chính xác toàn bộ nội dung." : "Đọc phần giải thích, sau đó thử lại để ghi nhớ lâu hơn."}</p>
+  const content = (
+    <div className="navigator-groups">
+      {groups.map(([chapter, items]) => (
+        <div className="navigator-group" key={chapter}>
+          <p className="navigator-group-title">{chapter}</p>
+          <div className="navigator-items">
+            {items.map(({ question, index }) => {
+              const status = getQuestionStatus(question, responses[question.id], wrongIds);
+              const active = index === activeIndex;
+              const label = question.kind === "multiple" ? `Trắc nghiệm câu ${question.number}` : `Đúng sai câu ${question.number}`;
+              return (
+                <button
+                  aria-current={active ? "step" : undefined}
+                  aria-label={`${label}${status === "wrong" ? ", cần ôn lại" : status === "correct" ? ", đã đúng" : ""}`}
+                  className={`navigator-item navigator-item--${status}${active ? " is-active" : ""}`}
+                  key={question.id}
+                  onClick={() => {
+                    onSelect(index);
+                    if (mobile) document.activeElement instanceof HTMLElement && document.activeElement.closest("details")?.removeAttribute("open");
+                  }}
+                  type="button"
+                >
+                  {questionDisplayNumber(question)}
+                </button>
+              );
+            })}
           </div>
         </div>
-      )}
-    </article>
+      ))}
+    </div>
+  );
+
+  if (mobile) {
+    return (
+      <details className="mobile-question-nav">
+        <summary>
+          <span>Danh sách câu hỏi</span>
+          <span className="mobile-nav-current">{questions[activeIndex] ? questionDisplayNumber(questions[activeIndex]) : "--"} / {questions.length}</span>
+        </summary>
+        {content}
+      </details>
+    );
+  }
+
+  return (
+    <aside className="question-navigator" aria-label="Danh sách câu hỏi">
+      <div className="navigator-heading">
+        <div>
+          <span className="micro-label">MỤC LỤC</span>
+          <h3>Câu hỏi</h3>
+        </div>
+        <span className="navigator-total">{questions.length}</span>
+      </div>
+      {content}
+      <div className="navigator-legend">
+        <span><i className="legend-dot legend-dot--done" /> Đã đúng</span>
+        <span><i className="legend-dot legend-dot--wrong" /> Cần ôn</span>
+      </div>
+    </aside>
   );
 }
 
-function ChoiceAnswers({
+function MultipleChoiceQuestion({
   question,
   response,
-  optionOrder,
-  onChoice,
+  options,
+  onChoose,
+  onReveal,
+  onReset,
 }: {
-  question: MultipleChoiceQuestion;
-  response: Response | undefined;
-  optionOrder: string[];
-  onChoice: (question: MultipleChoiceQuestion, selected: string) => void;
+  question: MultipleQuestion;
+  response: UserResponse | undefined;
+  options: MultipleQuestion["choices"];
+  onChoose: (choiceId: string) => void;
+  onReveal: () => void;
+  onReset: () => void;
 }) {
-  const selected = response?.kind === "choice" ? response.selected : undefined;
-  const answered = selected !== undefined;
-  const isCorrect = selected === question.answer;
-  const options = optionOrder
-    .map((id) => question.options.find((option) => option.id === id))
-    .filter((option): option is MultipleChoiceQuestion["options"][number] => option !== undefined);
+  const hasAnswer = Boolean(response?.selected || response?.revealed);
+  const isCorrect = response?.selected === question.answer;
+  const correctChoice = question.choices.find((choice) => choice.id === question.answer);
+  const answerPosition = options.findIndex((choice) => choice.id === question.answer);
+  const correctLabel = String.fromCharCode(65 + Math.max(answerPosition, 0));
 
   return (
     <>
-      <div className="choice-list" role="group" aria-label="Chọn một đáp án">
-          {options.map((option, index) => {
-          const selectedWrong = answered && selected === option.id && option.id !== question.answer;
-          const correctOption = answered && option.id === question.answer;
-            const displayLetter = String.fromCharCode(65 + index);
+      <div className="choice-grid" role="group" aria-label="Các phương án trả lời">
+        {options.map((choice, index) => {
+          const label = String.fromCharCode(65 + index);
+          const selected = response?.selected === choice.id;
+          const isAnswer = choice.id === question.answer;
+          let className = "answer-choice";
+          if (hasAnswer && isAnswer) className += " is-correct";
+          if (selected && !isAnswer) className += " is-wrong";
+          if (hasAnswer && !selected && !isAnswer) className += " is-muted";
+
           return (
             <button
-              key={option.id}
-              className={`choice-option ${correctOption ? "is-correct" : ""} ${selectedWrong ? "is-wrong" : ""} ${selected === option.id ? "is-selected" : ""}`}
-              onClick={() => onChoice(question, option.id)}
-              disabled={answered}
-              aria-pressed={selected === option.id}
+              aria-pressed={selected}
+              className={className}
+              disabled={hasAnswer}
+              key={choice.id}
+              onClick={() => onChoose(choice.id)}
+              type="button"
             >
-              <span className="option-letter">{displayLetter}</span>
-              <span className="option-text"><RichText text={option.text} /></span>
-              {correctOption && <span className="option-result">Đáp án đúng</span>}
-              {selectedWrong && <span className="option-result">Bạn chọn</span>}
+              <span className="choice-label">{label}</span>
+              <span className="choice-copy"><MathText text={choice.text} /></span>
+              {hasAnswer && isAnswer && <span className="choice-state"><Icon name="check" /></span>}
+              {selected && !isAnswer && <span className="choice-state"><Icon name="close" /></span>}
             </button>
           );
         })}
       </div>
 
-      {answered && (
-        <div className={`answer-explanation ${isCorrect ? "is-correct" : "is-incorrect"}`} role="status">
-          <span className="explanation-symbol">{isCorrect ? "✓" : "↗"}</span>
-          <div className="explanation-copy">
-            <strong>{isCorrect ? "Chính xác, rất tốt." : `Chưa đúng. Đáp án là ${String.fromCharCode(65 + options.findIndex((option) => option.id === question.answer))}.`}</strong>
-            <p><RichText text={question.explanation} /></p>
+      {!hasAnswer ? (
+        <button className="reveal-answer" onClick={onReveal} type="button">
+          Chưa muốn chọn? <span>Hiện đáp án ngay</span>
+        </button>
+      ) : (
+        <div className={`answer-feedback ${response?.revealed ? "answer-feedback--revealed" : isCorrect ? "answer-feedback--correct" : "answer-feedback--wrong"}`} aria-live="polite">
+          <div className="feedback-mark"><Icon name={response?.revealed || isCorrect ? "check" : "close"} /></div>
+          <div className="feedback-body">
+            <div className="feedback-title-row">
+              <h3>{response?.revealed ? "Đáp án đã mở" : isCorrect ? "Chính xác" : "Chưa chính xác"}</h3>
+              <span className="feedback-answer-label">Đáp án {correctLabel}</span>
+            </div>
+            <p className="feedback-answer-copy"><MathText text={correctChoice?.text ?? ""} /></p>
+            <p className="feedback-explanation"><MathText text={question.explanation} /></p>
+            <button className="try-again" onClick={onReset} type="button">Làm lại câu này</button>
           </div>
         </div>
       )}
@@ -705,62 +501,369 @@ function ChoiceAnswers({
   );
 }
 
-function TrueFalseAnswers({
+function TrueFalseQuestionView({
   question,
   response,
-  onAnswer,
+  onChoose,
+  onReveal,
+  onReset,
 }: {
   question: TrueFalseQuestion;
-  response: Response | undefined;
-  onAnswer: (question: TrueFalseQuestion, statementId: string, value: boolean) => void;
+  response: UserResponse | undefined;
+  onChoose: (statementId: string, value: boolean) => void;
+  onReveal: () => void;
+  onReset: () => void;
 }) {
-  const values = response?.kind === "truefalse" ? response.values : {};
+  const answers = response?.statementAnswers ?? {};
+  const answeredCount = Object.keys(answers).length;
+  const rightCount = question.statements.filter((statement) => answers[statement.id] === statement.answer).length;
+  const allAnswered = answeredCount === question.statements.length;
 
   return (
-    <div className="statement-list" aria-label="Các mệnh đề đúng sai">
-      {question.statements.map((statement) => {
-        const selected = values[statement.id];
-        const answered = selected !== undefined;
-        const correct = selected === statement.answer;
-        return (
-          <div className={`statement-row ${answered ? (correct ? "is-correct" : "is-incorrect") : ""}`} key={statement.id}>
-            <span className="statement-letter">{statement.id}</span>
-            <div className="statement-content">
-              <p><RichText text={statement.text} /></p>
-              <div className="statement-controls" role="group" aria-label={`Mệnh đề ${statement.id}: chọn đúng hoặc sai`}>
-                <button
-                  className={`verdict-button ${answered && statement.answer ? "revealed-correct" : ""} ${selected === true ? (correct ? "is-selected-correct" : "is-selected-wrong") : ""}`}
-                  onClick={() => onAnswer(question, statement.id, true)}
-                  disabled={answered}
-                  aria-pressed={selected === true}
-                >Đúng</button>
-                <button
-                  className={`verdict-button ${answered && !statement.answer ? "revealed-correct" : ""} ${selected === false ? (correct ? "is-selected-correct" : "is-selected-wrong") : ""}`}
-                  onClick={() => onAnswer(question, statement.id, false)}
-                  disabled={answered}
-                  aria-pressed={selected === false}
-                >Sai</button>
+    <>
+      <div className="statement-list">
+        {question.statements.map((statement) => {
+          const hasPick = answers[statement.id] !== undefined;
+          const picked = answers[statement.id];
+          const feedbackVisible = hasPick || response?.revealed;
+          const isRight = hasPick && picked === statement.answer;
+          const rowClass = `statement-row${feedbackVisible ? isRight || response?.revealed ? " is-correct" : " is-wrong" : ""}`;
+
+          return (
+            <div className={rowClass} key={statement.id}>
+              <div className="statement-main">
+                <span className="statement-label">{statement.label}</span>
+                <p><MathText text={statement.text} /></p>
               </div>
-              {answered && (
-                <div className={`statement-explanation ${correct ? "is-correct" : "is-incorrect"}`} role="status">
-                  <strong>{correct ? "Chính xác." : `Chưa đúng. Mệnh đề này là ${statement.answer ? "Đúng" : "Sai"}.`}</strong>
-                  <span><RichText text={statement.explanation} /></span>
-                </div>
+              <div className="truth-controls" role="group" aria-label={`Chọn đúng hoặc sai cho ý ${statement.label}`}>
+                {[true, false].map((value) => {
+                  const selected = hasPick && picked === value;
+                  const correctOption = statement.answer === value;
+                  let buttonClass = "truth-button";
+                  if (response?.revealed && correctOption) buttonClass += " is-correct";
+                  else if (selected) buttonClass += correctOption ? " is-correct" : " is-wrong";
+                  else if (hasPick && correctOption) buttonClass += " is-correct";
+                  return (
+                    <button
+                      aria-pressed={selected}
+                      className={buttonClass}
+                      disabled={Boolean(response?.revealed)}
+                      key={String(value)}
+                      onClick={() => onChoose(statement.id, value)}
+                      type="button"
+                    >
+                      {value ? "Đúng" : "Sai"}
+                    </button>
+                  );
+                })}
+              </div>
+              {feedbackVisible && (
+                <p className="statement-explanation">
+                  <strong>{statement.answer ? "Kết luận: Đúng." : "Kết luận: Sai."}</strong>{" "}
+                  <MathText text={statement.explanation} />
+                </p>
               )}
             </div>
-          </div>
-        );
-      })}
-      <div className="statement-progress">
-        <span>{question.statements.filter((statement) => values[statement.id] !== undefined).length} / {question.statements.length} mệnh đề đã trả lời</span>
-        <span className="statement-progress-dots" aria-hidden="true">
-          {question.statements.map((statement) => (
-            <i key={statement.id} className={values[statement.id] === undefined ? "" : values[statement.id] === statement.answer ? "is-correct" : "is-incorrect"} />
-          ))}
-        </span>
+          );
+        })}
       </div>
+
+      <div className="truefalse-actions">
+        {answeredCount < question.statements.length && !response?.revealed && (
+          <button className="reveal-answer" onClick={onReveal} type="button">
+            {answeredCount === 0 ? "Chưa muốn chọn? " : "Còn lại chưa làm? "}<span>Hiện toàn bộ đáp án</span>
+          </button>
+        )}
+        {allAnswered && !response?.revealed && (
+          <p className="group-score" aria-live="polite">
+            Bạn đúng <strong>{rightCount}/{question.statements.length}</strong> nhận định.
+          </p>
+        )}
+        {response?.revealed && <p className="group-score">Đã xem đáp án và giải thích của cả 4 nhận định.</p>}
+        {answeredCount > 0 || response?.revealed ? <button className="try-again" onClick={onReset} type="button">Làm lại nhóm này</button> : null}
+      </div>
+    </>
+  );
+}
+
+function EmptyReview({ onChangeMode }: { onChangeMode: (mode: Mode) => void }) {
+  return (
+    <div className="empty-review">
+      <div className="empty-symbol"><Icon name="check" /></div>
+      <p className="micro-label">BỘ NHỚ ĐÃ SẠCH</p>
+      <h3>Không còn câu sai cần ôn.</h3>
+      <p>Những câu trả lời chưa đúng sẽ tự xuất hiện ở đây. Thử chuyển sang phần đúng / sai để luyện tiếp.</p>
+      <button className="button button--dark" onClick={() => onChangeMode("truefalse")} type="button">Luyện đúng / sai <Icon name="arrow" /></button>
     </div>
   );
 }
 
-export default App;
+export default function App() {
+  const [mode, setMode] = useState<Mode>("multiple");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [responses, setResponses] = useState<Record<string, UserResponse>>({});
+  const [wrongIds, setWrongIds] = useState<string[]>(readWrongQuestions);
+  const [shuffleAnswers, setShuffleAnswers] = useState(true);
+  const [optionOrders, setOptionOrders] = useState<Record<string, string[]>>(() =>
+    Object.fromEntries(
+      multipleQuestions.map((question) => [question.id, shuffleList(question.choices.map((choice) => choice.id))]),
+    ),
+  );
+
+  const activeQuestions = useMemo(() => {
+    if (mode === "multiple") return multipleQuestions;
+    if (mode === "truefalse") return trueFalseQuestions;
+    return allQuestions.filter((question) => wrongIds.includes(question.id));
+  }, [mode, wrongIds]);
+
+  const currentQuestion = activeQuestions[activeIndex];
+  const completedCount = activeQuestions.filter((question) => questionIsComplete(question, responses[question.id])).length;
+  const correctCount = activeQuestions.filter((question) => questionIsCorrect(question, responses[question.id])).length;
+  const progress = activeQuestions.length === 0 ? 0 : (completedCount / activeQuestions.length) * 100;
+  const modeTitle = mode === "multiple" ? "Trắc nghiệm" : mode === "truefalse" ? "Đúng / sai" : "Ôn câu sai";
+
+  useEffect(() => {
+    window.localStorage.setItem(WRONG_STORAGE_KEY, JSON.stringify(wrongIds));
+  }, [wrongIds]);
+
+  useEffect(() => {
+    setActiveIndex((index) => Math.min(index, Math.max(activeQuestions.length - 1, 0)));
+  }, [activeQuestions.length]);
+
+  const updateWrongStatus = (questionId: string, isWrong: boolean) => {
+    setWrongIds((previous) => {
+      if (isWrong) return previous.includes(questionId) ? previous : [...previous, questionId];
+      return previous.filter((id) => id !== questionId);
+    });
+  };
+
+  const changeMode = (nextMode: Mode) => {
+    setMode(nextMode);
+    setActiveIndex(0);
+  };
+
+  const chooseMultiple = (question: MultipleQuestion, choiceId: string) => {
+    const current = responses[question.id];
+    if (current?.selected || current?.revealed) return;
+    setResponses((previous) => ({
+      ...previous,
+      [question.id]: { ...previous[question.id], selected: choiceId },
+    }));
+    updateWrongStatus(question.id, choiceId !== question.answer);
+  };
+
+  const chooseStatement = (question: TrueFalseQuestion, statementId: string, value: boolean) => {
+    if (responses[question.id]?.revealed) return;
+    const nextAnswers = { ...(responses[question.id]?.statementAnswers ?? {}), [statementId]: value };
+    setResponses((previous) => ({
+      ...previous,
+      [question.id]: { ...previous[question.id], statementAnswers: nextAnswers },
+    }));
+    const hasIncorrect = question.statements.some(
+      (statement) => nextAnswers[statement.id] !== undefined && nextAnswers[statement.id] !== statement.answer,
+    );
+    const allAnswered = question.statements.every((statement) => nextAnswers[statement.id] !== undefined);
+    if (hasIncorrect) updateWrongStatus(question.id, true);
+    else if (allAnswered) updateWrongStatus(question.id, false);
+  };
+
+  const revealQuestion = (question: StudyQuestion) => {
+    setResponses((previous) => ({
+      ...previous,
+      [question.id]: { ...previous[question.id], revealed: true },
+    }));
+  };
+
+  const resetQuestion = (question: StudyQuestion) => {
+    setResponses((previous) => {
+      const next = { ...previous };
+      delete next[question.id];
+      return next;
+    });
+  };
+
+  const toggleShuffle = () => {
+    const nextShuffle = !shuffleAnswers;
+    setShuffleAnswers(nextShuffle);
+    setOptionOrders(Object.fromEntries(
+      multipleQuestions.map((question) => [
+        question.id,
+        nextShuffle
+          ? shuffleList(question.choices.map((choice) => choice.id))
+          : question.choices.map((choice) => choice.id),
+      ]),
+    ));
+  };
+
+  const optionsFor = (question: MultipleQuestion) => {
+    const order = optionOrders[question.id] ?? question.choices.map((choice) => choice.id);
+    return order.map((id) => question.choices.find((choice) => choice.id === id)).filter((choice) => choice !== undefined);
+  };
+
+  const beginPractice = () => {
+    changeMode("multiple");
+    document.getElementById("practice")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const reviewMistakes = () => {
+    changeMode("review");
+    document.getElementById("practice")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  return (
+    <div className="site-shell">
+      <header className="topbar">
+        <a className="brand-lockup" href="#top" aria-label="Sóng học, về đầu trang">
+          <span className="brand-mark"><Icon name="wave" /></span>
+          <span className="brand-name">SÓNG HỌC<span>VẬT LÝ 11</span></span>
+        </a>
+        <nav className="top-nav" aria-label="Điều hướng chính">
+          <a href="#practice">Bộ câu hỏi</a>
+          <button className="top-nav-review" onClick={reviewMistakes} type="button">Ôn câu sai <span>{wrongIds.length}</span></button>
+        </nav>
+      </header>
+
+      <main id="top">
+        <section className="hero" aria-labelledby="hero-title">
+          <div className="hero-inner">
+            <div className="hero-copy">
+              <p className="hero-eyebrow"><span className="eyebrow-line" /> VẬT LÝ 11 <span>/</span> CHƯƠNG SÓNG</p>
+              <h1 id="hero-title">SÓNG <em>&amp; ÁNH SÁNG</em></h1>
+              <p className="hero-description">40 câu hỏi, đáp án hiện ngay và tự lưu những câu cần luyện lại.</p>
+              <div className="hero-actions">
+                <button className="button button--lime" onClick={beginPractice} type="button">Bắt đầu ôn tập <Icon name="arrow" /></button>
+                <button className="hero-text-link" onClick={reviewMistakes} type="button">Ôn câu sai <span>{wrongIds.length}</span></button>
+              </div>
+            </div>
+            <div className="hero-art" aria-hidden="true"><HeroWave /></div>
+          </div>
+        </section>
+
+        <section className="practice-section" id="practice" aria-labelledby="practice-title">
+          <div className="practice-heading">
+            <div className="practice-heading-copy">
+              <p className="section-eyebrow">BÀN LUYỆN TẬP <span>01 — 40</span></p>
+              <h2 id="practice-title">Ôn theo nhịp của bạn.</h2>
+              <p>Chọn phương án để xem kết quả tức thì. Công thức được trình bày bằng LaTeX.</p>
+            </div>
+            <div className="mode-tabs" role="tablist" aria-label="Chọn dạng bài ôn tập">
+              <button aria-selected={mode === "multiple"} className={mode === "multiple" ? "is-active" : ""} onClick={() => changeMode("multiple")} role="tab" type="button">
+                <span>01</span> Trắc nghiệm <small>32</small>
+              </button>
+              <button aria-selected={mode === "truefalse"} className={mode === "truefalse" ? "is-active" : ""} onClick={() => changeMode("truefalse")} role="tab" type="button">
+                <span>02</span> Đúng / sai <small>08</small>
+              </button>
+              <button aria-selected={mode === "review"} className={mode === "review" ? "is-active" : ""} onClick={() => changeMode("review")} role="tab" type="button">
+                <span>03</span> Câu sai <small>{wrongIds.length}</small>
+              </button>
+            </div>
+          </div>
+
+          <div className="study-toolbar">
+            <div className="study-progress-copy" aria-live="polite">
+              <span className="active-mode-label">{modeTitle}</span>
+              {activeQuestions.length > 0 ? (
+                <span>{String(activeIndex + 1).padStart(2, "0")} <i>/</i> {String(activeQuestions.length).padStart(2, "0")} <b className="progress-divider">·</b> Đúng {correctCount}</span>
+              ) : <span>Chưa có câu cần ôn lại</span>}
+            </div>
+            <button aria-pressed={shuffleAnswers} className={`shuffle-toggle${shuffleAnswers ? " is-on" : ""}`} onClick={toggleShuffle} type="button">
+              <Icon name="shuffle" />
+              <span>Xáo trộn đáp án</span>
+              <i className="switch-track"><b /></i>
+            </button>
+            <div className="progress-track" aria-label={`Hoàn thành ${completedCount} trên ${activeQuestions.length} câu`}>
+              <span style={{ width: `${progress}%` }} />
+            </div>
+          </div>
+
+          {activeQuestions.length === 0 ? (
+            <EmptyReview onChangeMode={changeMode} />
+          ) : currentQuestion ? (
+            <div className="practice-layout">
+              <QuestionNavigator
+                activeIndex={activeIndex}
+                onSelect={setActiveIndex}
+                questions={activeQuestions}
+                responses={responses}
+                wrongIds={wrongIds}
+              />
+              <div className="study-content">
+                <QuestionNavigator
+                  activeIndex={activeIndex}
+                  mobile
+                  onSelect={setActiveIndex}
+                  questions={activeQuestions}
+                  responses={responses}
+                  wrongIds={wrongIds}
+                />
+                <article className="question-sheet" id="active-question" key={`${mode}-${currentQuestion.id}`}>
+                  <div className="question-sheet-top">
+                    <div className="question-classification">
+                      <span className="question-kind-label">{currentQuestion.kind === "multiple" ? "TRẮC NGHIỆM" : "ĐÚNG / SAI"}</span>
+                      <span className="classification-dot" />
+                      <span>{currentQuestion.chapter}</span>
+                    </div>
+                    <span className="question-big-number">{String(currentQuestion.number).padStart(2, "0")}</span>
+                  </div>
+
+                  <h3 className="question-stem"><span className="stem-number">Câu {currentQuestion.number}.</span> <MathText text={currentQuestion.stem} /></h3>
+                  {currentQuestion.visual && <QuestionVisual visual={currentQuestion.visual} />}
+
+                  {currentQuestion.kind === "multiple" ? (
+                    <MultipleChoiceQuestion
+                      key={currentQuestion.id}
+                      onChoose={(choiceId) => chooseMultiple(currentQuestion, choiceId)}
+                      onReset={() => resetQuestion(currentQuestion)}
+                      onReveal={() => revealQuestion(currentQuestion)}
+                      options={optionsFor(currentQuestion)}
+                      question={currentQuestion}
+                      response={responses[currentQuestion.id]}
+                    />
+                  ) : (
+                    <TrueFalseQuestionView
+                      key={currentQuestion.id}
+                      onChoose={(statementId, value) => chooseStatement(currentQuestion, statementId, value)}
+                      onReset={() => resetQuestion(currentQuestion)}
+                      onReveal={() => revealQuestion(currentQuestion)}
+                      question={currentQuestion}
+                      response={responses[currentQuestion.id]}
+                    />
+                  )}
+
+                  <div className="question-navigation-controls">
+                    <button className="nav-control nav-control--previous" disabled={activeIndex === 0} onClick={() => setActiveIndex((index) => Math.max(index - 1, 0))} type="button">
+                      <span aria-hidden="true">←</span> Câu trước
+                    </button>
+                    <span className="question-position">{String(activeIndex + 1).padStart(2, "0")} <i>/</i> {String(activeQuestions.length).padStart(2, "0")}</span>
+                    <button className="nav-control nav-control--next" disabled={activeIndex >= activeQuestions.length - 1} onClick={() => setActiveIndex((index) => Math.min(index + 1, activeQuestions.length - 1))} type="button">
+                      Câu tiếp theo <span aria-hidden="true">→</span>
+                    </button>
+                  </div>
+                </article>
+              </div>
+            </div>
+          ) : null}
+
+          {activeQuestions.length > 0 && completedCount === activeQuestions.length && mode !== "review" && (
+            <p className="completion-note" aria-live="polite">Đã hoàn thành phần này: đúng {correctCount}/{activeQuestions.length}. Câu sai đã được lưu vào mục ôn tập.</p>
+          )}
+        </section>
+
+        <section className="formula-ribbon" aria-label="Công thức sóng cơ bản">
+          <p className="micro-label">NHỚ NHANH</p>
+          <div className="formula-ribbon-main"><MathText text="$v = \\lambda f = \\dfrac{\\lambda}{T}$" /><span className="formula-ribbon-caption">tốc độ truyền sóng</span></div>
+          <p className="formula-ribbon-note">Mỗi chu kì, sóng truyền đi đúng một bước sóng.</p>
+        </section>
+      </main>
+
+      <footer className="site-footer">
+        <a className="brand-lockup brand-lockup--footer" href="#top">
+          <span className="brand-mark"><Icon name="wave" /></span>
+          <span className="brand-name">SÓNG HỌC<span>VẬT LÝ 11</span></span>
+        </a>
+        <span>Học chắc từng nhịp.</span>
+        <a href="#practice">Quay lại luyện tập ↑</a>
+      </footer>
+    </div>
+  );
+}
