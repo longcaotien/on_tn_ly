@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  font-family: "Manrope", "Aptos", "Segoe UI", sans-serif;
+  font-family: "Be Vietnam Pro", "Segoe UI", Roboto, sans-serif;
   color: #17253b;
   background: #f5f3ed;
   font-synthesis: none;
@@ -113,7 +113,7 @@ a {
 
 .brand-name span {
   color: #818894;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 8px;
   font-weight: 600;
   letter-spacing: .16em;
@@ -159,7 +159,7 @@ a {
   color: var(--navy);
   background: #e7e9df;
   border-radius: 50px;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 10px;
 }
 
@@ -203,7 +203,7 @@ a {
 .micro-label {
   margin: 0;
   color: #8d9aab;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: .13em;
@@ -230,7 +230,7 @@ a {
 .hero h1 {
   margin: 25px 0 18px;
   color: #f3f1e8;
-  font-family: "Iowan Old Style", "Baskerville", Georgia, serif;
+  font-family: "Lora", "Noto Serif", "Times New Roman", Georgia, serif;
   font-size: clamp(65px, 7.6vw, 106px);
   font-weight: 500;
   letter-spacing: -.075em;
@@ -321,7 +321,7 @@ a {
 
 .hero-text-link span {
   color: var(--lime);
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 10px;
 }
 
@@ -403,7 +403,7 @@ a {
 .practice-heading h2 {
   margin: 13px 0 8px;
   color: var(--navy);
-  font-family: "Iowan Old Style", "Baskerville", Georgia, serif;
+  font-family: "Lora", "Noto Serif", "Times New Roman", Georgia, serif;
   font-size: clamp(37px, 4.3vw, 56px);
   font-weight: 500;
   letter-spacing: -.055em;
@@ -444,7 +444,7 @@ a {
 
 .mode-tabs button > span {
   color: #a6aba8;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 9px;
 }
 
@@ -457,7 +457,7 @@ a {
   color: #77806e;
   background: #e8e9df;
   border-radius: 50px;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 9px;
   font-weight: 600;
 }
@@ -488,14 +488,14 @@ a {
   align-items: center;
   gap: 13px;
   color: #858b91;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 10px;
   letter-spacing: .04em;
 }
 
 .active-mode-label {
   color: var(--ink);
-  font-family: "Manrope", "Aptos", "Segoe UI", sans-serif;
+  font-family: "Be Vietnam Pro", "Segoe UI", Roboto, sans-serif;
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0;
@@ -605,7 +605,7 @@ a {
 .navigator-heading h3 {
   margin: 5px 0 0;
   color: var(--navy);
-  font-family: "Iowan Old Style", "Baskerville", Georgia, serif;
+  font-family: "Lora", "Noto Serif", "Times New Roman", Georgia, serif;
   font-size: 25px;
   font-weight: 500;
   letter-spacing: -.03em;
@@ -619,7 +619,7 @@ a {
   color: #62714d;
   background: #e5e9da;
   border-radius: 50%;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 10px;
 }
 
@@ -654,7 +654,7 @@ a {
   border: 1px solid #dedbd2;
   border-radius: 8px;
   cursor: pointer;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 9px;
   transition: color .18s ease, border-color .18s ease, background .18s ease, transform .18s ease;
 }
@@ -763,7 +763,7 @@ a {
 
 .question-kind-label {
   color: #4d684a;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 9px;
   letter-spacing: .12em;
 }
@@ -777,7 +777,7 @@ a {
 
 .question-big-number {
   color: #e9e7df;
-  font-family: "Iowan Old Style", "Baskerville", Georgia, serif;
+  font-family: "Lora", "Noto Serif", "Times New Roman", Georgia, serif;
   font-size: 32px;
   line-height: 1;
 }
@@ -785,7 +785,7 @@ a {
 .question-stem {
   margin: 28px 0 29px;
   color: #1a2a3d;
-  font-family: "Iowan Old Style", "Baskerville", Georgia, serif;
+  font-family: "Lora", "Noto Serif", "Times New Roman", Georgia, serif;
   font-size: clamp(23px, 2.35vw, 31px);
   font-weight: 500;
   letter-spacing: -.025em;
@@ -819,7 +819,7 @@ a {
   gap: 16px;
   padding: 15px 18px 0;
   color: #7d8584;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 9px;
   letter-spacing: .08em;
   text-transform: uppercase;
@@ -860,7 +860,7 @@ a {
 
 .graph-label {
   fill: #707b81;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 10px;
 }
 
@@ -871,7 +871,7 @@ a {
 .graph-axis-title,
 .graph-direction {
   fill: #62716e;
-  font-family: "Manrope", "Aptos", "Segoe UI", sans-serif;
+  font-family: "Be Vietnam Pro", "Segoe UI", Roboto, sans-serif;
   font-size: 10px;
   font-weight: 700;
 }
@@ -919,7 +919,7 @@ a {
   padding: 8px 5px;
   color: #25364a;
   border-right: 1px solid #c5cbc3;
-  font-family: "Iowan Old Style", "Baskerville", Georgia, serif;
+  font-family: "Lora", "Noto Serif", "Times New Roman", Georgia, serif;
   font-size: clamp(11px, 1.35vw, 15px);
   font-weight: 700;
   text-align: center;
@@ -932,7 +932,7 @@ a {
 .spectrum-cell--unknown {
   color: #496943;
   background: #e8efdc;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 18px;
 }
 
@@ -950,7 +950,7 @@ a {
   gap: 10px;
   margin: 13px 18px 9px;
   color: #7f8784;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 8px;
   white-space: nowrap;
 }
@@ -1026,7 +1026,7 @@ a {
   color: #667269;
   background: #f0f1e9;
   border-radius: 50%;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 10px;
   font-weight: 700;
   transition: background .2s ease, color .2s ease;
@@ -1168,7 +1168,7 @@ a {
 
 .feedback-answer-label {
   color: #75816f;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 9px;
 }
 
@@ -1253,7 +1253,7 @@ a {
 .statement-main p {
   margin: 2px 0 0;
   color: #344153;
-  font-family: "Iowan Old Style", "Baskerville", Georgia, serif;
+  font-family: "Lora", "Noto Serif", "Times New Roman", Georgia, serif;
   font-size: 17px;
   line-height: 1.55;
 }
@@ -1333,7 +1333,7 @@ a {
 
 .group-score strong {
   color: #365c3c;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
 }
 
 .question-navigation-controls {
@@ -1381,7 +1381,7 @@ a {
 
 .question-position {
   color: #758079;
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   font-size: 10px;
   white-space: nowrap;
 }
@@ -1428,7 +1428,7 @@ a {
 .empty-review h3 {
   margin: 10px 0;
   color: var(--navy);
-  font-family: "Iowan Old Style", "Baskerville", Georgia, serif;
+  font-family: "Lora", "Noto Serif", "Times New Roman", Georgia, serif;
   font-size: clamp(28px, 4vw, 42px);
   font-weight: 500;
   letter-spacing: -.04em;
@@ -1464,13 +1464,13 @@ a {
   align-items: center;
   gap: 14px;
   color: var(--navy);
-  font-family: "Iowan Old Style", "Baskerville", Georgia, serif;
+  font-family: "Lora", "Noto Serif", "Times New Roman", Georgia, serif;
   font-size: 26px;
 }
 
 .formula-ribbon-caption {
   color: #788171;
-  font-family: "Manrope", "Aptos", "Segoe UI", sans-serif;
+  font-family: "Be Vietnam Pro", "Segoe UI", Roboto, sans-serif;
   font-size: 10px;
   font-weight: 700;
 }
@@ -1620,7 +1620,7 @@ a {
   .mobile-nav-current {
     margin-left: auto;
     color: #829075;
-    font-family: "SFMono-Regular", Consolas, monospace;
+    font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
     font-size: 10px;
   }
 
@@ -2058,5 +2058,89 @@ a {
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
+  }
+}
+/* ---- Bổ sung: hiển thị trên điện thoại, chữ tiếng Việt, nút tự chuyển câu ---- */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  overflow-x: hidden;
+}
+
+.toolbar-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 22px;
+}
+
+.question-stem,
+.choice-copy,
+.statement-row p,
+.feedback-explanation,
+.feedback-answer-copy {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  font-synthesis: none;
+}
+
+.math-fragment {
+  max-width: 100%;
+}
+
+.math-fragment .katex {
+  white-space: normal;
+}
+
+.katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.formula-ribbon-main {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.formula-ribbon-main .katex {
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .study-toolbar {
+    grid-template-columns: 1fr;
+  }
+
+  .toolbar-toggles {
+    justify-content: flex-start;
+  }
+
+  .shuffle-toggle > span {
+    max-width: none;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .formula-ribbon {
+    grid-template-columns: 1fr;
+  }
+
+  .formula-ribbon-main {
+    font-size: 24px;
+  }
+
+  .formula-ribbon-caption {
+    display: block;
+    white-space: nowrap;
+  }
+
+  .formula-ribbon-note {
+    max-width: none;
+    font-size: 11px;
   }
 }

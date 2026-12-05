@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import {
@@ -22,6 +22,7 @@ type UserResponse = {
 };
 
 const WRONG_STORAGE_KEY = "song-va-anh-sang:wrong-v1";
+const AUTO_STORAGE_KEY = "song-va-anh-sang:auto-advance";
 const questionIds = new Set(allQuestions.map((question) => question.id));
 
 function shuffleList<T>(items: T[]): T[] {
@@ -604,6 +605,13 @@ export default function App() {
   const [responses, setResponses] = useState<Record<string, UserResponse>>({});
   const [wrongIds, setWrongIds] = useState<string[]>(readWrongQuestions);
   const [shuffleAnswers, setShuffleAnswers] = useState(true);
+  const [autoAdvance, setAutoAdvance] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(AUTO_STORAGE_KEY) !== "off";
+    } catch {
+      return true;
+    }
+  });
   const [optionOrders, setOptionOrders] = useState<Record<string, string[]>>(() =>
     Object.fromEntries(
       multipleQuestions.map((question) => [question.id, shuffleList(question.choices.map((choice) => choice.id))]),
@@ -629,6 +637,43 @@ export default function App() {
   useEffect(() => {
     setActiveIndex((index) => Math.min(index, Math.max(activeQuestions.length - 1, 0)));
   }, [activeQuestions.length]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(AUTO_STORAGE_KEY, autoAdvance ? "on" : "off");
+    } catch {
+      /* bỏ qua nếu trình duyệt chặn lưu trữ */
+    }
+  }, [autoAdvance]);
+
+  const currentResponse = currentQuestion ? responses[currentQuestion.id] : undefined;
+  const currentComplete = currentQuestion ? questionIsComplete(currentQuestion, currentResponse) : false;
+  const currentCorrect = currentQuestion ? questionIsCorrect(currentQuestion, currentResponse) : false;
+  const currentRevealed = Boolean(currentResponse?.revealed);
+  const isLastQuestion = activeIndex >= activeQuestions.length - 1;
+
+  // Tự chuyển câu: đúng thì chuyển nhanh, sai thì chờ lâu hơn để kịp đọc giải thích.
+  useEffect(() => {
+    if (!autoAdvance || mode === "review" || !currentQuestion || isLastQuestion) return;
+    if (!currentComplete || currentRevealed) return;
+    const timer = window.setTimeout(() => {
+      setActiveIndex((index) => Math.min(index + 1, activeQuestions.length - 1));
+    }, currentCorrect ? 1600 : 4500);
+    return () => window.clearTimeout(timer);
+  }, [autoAdvance, mode, currentQuestion, currentComplete, currentCorrect, currentRevealed, isLastQuestion, activeQuestions.length]);
+
+  // Đổi câu thì cuộn về đầu câu hỏi nếu đang ở xa (hữu ích trên điện thoại).
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    const node = document.getElementById("active-question");
+    if (node && node.getBoundingClientRect().top < 0) {
+      node.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [activeIndex, mode]);
 
   const updateWrongStatus = (questionId: string, isWrong: boolean) => {
     setWrongIds((previous) => {
@@ -766,11 +811,18 @@ export default function App() {
                 <span>{String(activeIndex + 1).padStart(2, "0")} <i>/</i> {String(activeQuestions.length).padStart(2, "0")} <b className="progress-divider">·</b> Đúng {correctCount}</span>
               ) : <span>Chưa có câu cần ôn lại</span>}
             </div>
-            <button aria-pressed={shuffleAnswers} className={`shuffle-toggle${shuffleAnswers ? " is-on" : ""}`} onClick={toggleShuffle} type="button">
+<div className="toolbar-toggles">
+                        <button aria-pressed={shuffleAnswers} className={`shuffle-toggle${shuffleAnswers ? " is-on" : ""}`} onClick={toggleShuffle} type="button">
               <Icon name="shuffle" />
               <span>Xáo trộn đáp án</span>
               <i className="switch-track"><b /></i>
             </button>
+            <button aria-pressed={autoAdvance} className={`shuffle-toggle${autoAdvance ? " is-on" : ""}`} onClick={() => setAutoAdvance((value) => !value)} type="button">
+              <Icon name="arrow" />
+              <span>Tự chuyển câu</span>
+              <i className="switch-track"><b /></i>
+            </button>
+          </div>
             <div className="progress-track" aria-label={`Hoàn thành ${completedCount} trên ${activeQuestions.length} câu`}>
               <span style={{ width: `${progress}%` }} />
             </div>
@@ -851,7 +903,7 @@ export default function App() {
 
         <section className="formula-ribbon" aria-label="Công thức sóng cơ bản">
           <p className="micro-label">NHỚ NHANH</p>
-          <div className="formula-ribbon-main"><MathText text="$v = \\lambda f = \\dfrac{\\lambda}{T}$" /><span className="formula-ribbon-caption">tốc độ truyền sóng</span></div>
+          <div className="formula-ribbon-main"><MathText text={"$v = \\lambda f = \\dfrac{\\lambda}{T}$"} /><span className="formula-ribbon-caption">tốc độ truyền sóng</span></div>
           <p className="formula-ribbon-note">Mỗi chu kì, sóng truyền đi đúng một bước sóng.</p>
         </section>
       </main>
