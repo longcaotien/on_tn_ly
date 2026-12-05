@@ -2144,3 +2144,44 @@ body {
     font-size: 11px;
   }
 }
+
+/* Thang sóng điện từ: xếp dọc trên điện thoại, không bị tràn ngang */
+@media (max-width: 760px) {
+  .spectrum-visual {
+    overflow-x: hidden;
+  }
+
+  .spectrum-row {
+    grid-template-columns: 1fr;
+    min-width: 0;
+    margin: 16px 12px 0;
+  }
+
+  .spectrum-cell {
+    min-height: 46px;
+    flex-direction: row;
+    gap: 12px;
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid #c5cbc3;
+    font-size: 14px;
+  }
+
+  .spectrum-cell:last-child {
+    border-bottom: 0;
+  }
+
+  .spectrum-cell--unknown {
+    font-size: 17px;
+  }
+
+  .visible-spectrum {
+    width: 64px;
+    flex: none;
+  }
+
+  .spectrum-scale {
+    margin: 11px 12px 8px;
+    font-size: 9px;
+  }
+}
