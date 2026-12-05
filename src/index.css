@@ -659,6 +659,7 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 15px;
+  margin-left: auto;
 }
 
 .shuffle-button,
@@ -880,13 +881,13 @@ button:disabled {
 
 .graph-label {
   fill: #31544d;
-  font-size: 13px;
+  font-size: 21px;
   font-weight: 650;
 }
 
 .graph-small {
   fill: #72837a;
-  font-size: 11px;
+  font-size: 16px;
 }
 
 .spectrum-figure {
@@ -915,7 +916,7 @@ button:disabled {
 }
 
 .spectrum-band span {
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 700;
   line-height: 1.25;
 }
@@ -1667,6 +1668,8 @@ button:disabled {
   .question-toolbar {
     min-height: 34px;
     margin-bottom: 9px;
+    flex-wrap: wrap;
+    row-gap: 5px;
   }
 
   .question-position {
@@ -1776,7 +1779,7 @@ button:disabled {
   }
 
   .spectrum-band span {
-    font-size: 7px;
+    font-size: 9px;
   }
 
   .choice-list {
@@ -1894,7 +1897,15 @@ button:disabled {
 
 @media (max-width: 370px) {
   .hero-copy h1 {
-    font-size: 37px;
+    font-size: 34px;
+  }
+
+  .graph-label {
+    font-size: 24px;
+  }
+
+  .graph-small {
+    font-size: 20px;
   }
 
   .hero-description {

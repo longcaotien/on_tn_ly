@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import {
@@ -17,6 +17,10 @@ type Response = ChoiceResponse | TrueFalseResponse;
 type ResponseMap = Record<string, Response>;
 
 const STORAGE_KEY = "song-vat-ly-11-wrong-questions";
+const AUTO_ADVANCE_KEY = "song-vat-ly-11:auto-advance";
+// Trả lời đúng thì chuyển nhanh; trả lời sai thì giữ lại lâu hơn để kịp đọc giải thích.
+const AUTO_ADVANCE_DELAY_CORRECT = 700;
+const AUTO_ADVANCE_DELAY_WRONG = 2200;
 
 function shuffle<T,>(items: T[]): T[] {
   const result = [...items];
@@ -58,7 +62,7 @@ function filterQuestions(filter: FilterKey, wrongIds: string[]): Question[] {
   return questions;
 }
 
-function RichText({ text }: { text: string }) {
+export function RichText({ text }: { text: string }) {
   const parts = text.split(/(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\))/g);
 
   return (
@@ -181,7 +185,7 @@ function WaveSnapshotFigure() {
         <text className="graph-small" x="25" y="64">+5</text>
         <text className="graph-small" x="37" y="120">0</text>
         <text className="graph-small" x="25" y="176">−5</text>
-        <text className="graph-small" x="582" y="136">x (cm)</text>
+        <text className="graph-small" x="614" y="136" textAnchor="end">x (cm)</text>
         <text className="graph-small" x="40" y="20">u</text>
       </svg>
     </figure>
@@ -214,7 +218,7 @@ function WaveTimeFigure() {
         <text className="graph-small" x="30" y="69">+5</text>
         <text className="graph-small" x="37" y="123">0</text>
         <text className="graph-small" x="30" y="176">−5</text>
-        <text className="graph-small" x="584" y="138">t (s)</text>
+        <text className="graph-small" x="614" y="138" textAnchor="end">t (s)</text>
         <text className="graph-small" x="39" y="21">u</text>
         <text className="graph-small" x="72" y="146">0</text>
         <text className="graph-small" x="377" y="146">1</text>
@@ -301,6 +305,15 @@ function App() {
   const [wrongIds, setWrongIds] = useState<string[]>(readWrongIds);
   const [shuffleEnabled, setShuffleEnabled] = useState(true);
   const [optionOrders, setOptionOrders] = useState<Record<string, string[]>>(makeOptionOrders);
+  const [autoAdvance, setAutoAdvance] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(AUTO_ADVANCE_KEY) !== "off";
+    } catch {
+      return true;
+    }
+  });
+  const prevCurrentIdRef = useRef(currentId);
+  const wasCompleteRef = useRef(false);
 
   const visibleQuestions = useMemo(() => filterQuestions(filter, wrongIds), [filter, wrongIds]);
   const currentIndex = Math.max(0, visibleQuestions.findIndex((question) => question.id === currentId));
@@ -317,6 +330,50 @@ function App() {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(wrongIds));
     }
   }, [wrongIds]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(AUTO_ADVANCE_KEY, autoAdvance ? "on" : "off");
+    } catch {
+      /* bỏ qua nếu trình duyệt chặn localStorage */
+    }
+  }, [autoAdvance]);
+
+  // Câu mới: đánh dấu lại trạng thái trả lời và cuộn về đầu panel nếu nó đang ngoài màn hình.
+  useEffect(() => {
+    if (prevCurrentIdRef.current === currentId) return;
+    prevCurrentIdRef.current = currentId;
+
+    const response = activeQuestion ? responses[activeQuestion.id] : undefined;
+    wasCompleteRef.current = activeQuestion ? isComplete(activeQuestion, response) : false;
+
+    const node = document.getElementById("question-panel");
+    if (!node) return;
+    const top = node.getBoundingClientRect().top;
+    if (top < -8 || top > window.innerHeight * 0.55) {
+      node.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentId]);
+
+  // Tự chuyển câu: chỉ bấm giờ khi vừa trả lời xong (không tự chuyển khi xem lại câu đã làm).
+  useEffect(() => {
+    const response = activeQuestion ? responses[activeQuestion.id] : undefined;
+    const complete = activeQuestion ? isComplete(activeQuestion, response) : false;
+    const becameComplete = complete && !wasCompleteRef.current;
+    wasCompleteRef.current = complete;
+
+    if (!autoAdvance || !becameComplete || !activeQuestion) return;
+    if (currentIndex >= visibleQuestions.length - 1) return;
+
+    const isCorrect = isCompleteCorrect(activeQuestion, response);
+    const timer = window.setTimeout(
+      () => moveQuestion(1),
+      isCorrect ? AUTO_ADVANCE_DELAY_CORRECT : AUTO_ADVANCE_DELAY_WRONG,
+    );
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoAdvance, activeQuestion, responses, currentIndex, visibleQuestions.length, filter, wrongIds]);
 
   useEffect(() => {
     if (visibleQuestions.length > 0 && !visibleQuestions.some((question) => question.id === currentId)) {
@@ -554,6 +611,14 @@ function App() {
                       <button className={`shuffle-button ${shuffleEnabled ? "is-on" : ""}`} onClick={toggleShuffle} aria-pressed={shuffleEnabled}>
                         <ShuffleIcon /><span>Xáo đáp án</span><i className="toggle-track"><b /></i>
                       </button>
+                      <button
+                        className={`shuffle-button auto-button ${autoAdvance ? "is-on" : ""}`}
+                        onClick={() => setAutoAdvance((value) => !value)}
+                        aria-pressed={autoAdvance}
+                        title="Tự chuyển sang câu tiếp theo sau khi trả lời"
+                      >
+                        <ArrowIcon /><span>Tự chuyển câu</span><i className="toggle-track"><b /></i>
+                      </button>
                       <button className="reset-button" onClick={resetActiveQuestion} disabled={!activeResponse}>
                         <ResetIcon /><span>Làm lại câu</span>
                       </button>
@@ -620,7 +685,7 @@ function QuestionPanel({
   const label = question.kind === "choice" ? `CÂU ${String(question.number).padStart(2, "0")}` : `ĐÚNG / SAI ${String(question.number).padStart(2, "0")}`;
 
   return (
-    <article className={`question-panel ${question.kind === "truefalse" ? "is-truefalse" : ""}`}>
+    <article id="question-panel" className={`question-panel ${question.kind === "truefalse" ? "is-truefalse" : ""}`}>
       <header className="question-panel-head">
         <div className="question-meta"><span>{label}</span><i />{question.kind === "choice" ? "TRẮC NGHIỆM" : "ĐÚNG / SAI"}<i />{question.topic.toUpperCase()}</div>
         <div className="question-score-mark" aria-hidden="true">{String(question.number).padStart(2, "0")}</div>

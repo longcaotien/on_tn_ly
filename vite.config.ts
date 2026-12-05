@@ -17,4 +17,9 @@ export default defineConfig({
       "@": path.resolve(__dirname, "src"),
     },
   },
+  server: {
+    host: true,
+    // Cho phép xem trước qua địa chỉ sandbox (e2b.app) trên điện thoại
+    allowedHosts: [".e2b.app"],
+  },
 });
