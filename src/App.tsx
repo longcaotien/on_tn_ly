@@ -658,7 +658,7 @@ export default function App() {
     if (!currentComplete || currentRevealed) return;
     const timer = window.setTimeout(() => {
       setActiveIndex((index) => Math.min(index + 1, activeQuestions.length - 1));
-    }, currentCorrect ? 1600 : 4500);
+    }, currentCorrect ? 700 : 2200);
     return () => window.clearTimeout(timer);
   }, [autoAdvance, mode, currentQuestion, currentComplete, currentCorrect, currentRevealed, isLastQuestion, activeQuestions.length]);
 
