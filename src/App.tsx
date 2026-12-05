@@ -12,6 +12,14 @@ import type {
   TrueFalseQuestion,
   VisualKind,
 } from "./data/questions";
+import { makeToken, startVersionWatch } from "./reload";
+import type { VersionWatcher } from "./reload";
+import {
+  getStoredGitHubToken,
+  notifyLocalTabs,
+  publishReloadToken,
+} from "./publishReload";
+import { APP_VERSION } from "./version";
 
 type Mode = "multiple" | "truefalse" | "review";
 type QuestionStatus = "idle" | "partial" | "correct" | "wrong";
@@ -617,6 +625,44 @@ export default function App() {
       multipleQuestions.map((question) => [question.id, shuffleList(question.choices.map((choice) => choice.id))]),
     ),
   );
+  const [reloadNotice, setReloadNotice] = useState<string | null>(null);
+  const versionWatcher = useRef<VersionWatcher | null>(null);
+
+  // Theo dõi bản mới: máy nào đang mở app sẽ tự tải lại khi thấy mốc version mới.
+  useEffect(() => {
+    const watcher = startVersionWatch();
+    versionWatcher.current = watcher;
+    return () => {
+      watcher.stop();
+      versionWatcher.current = null;
+    };
+  }, []);
+
+  const [reloadBusy, setReloadBusy] = useState(false);
+
+  // Phát lệnh thật (ghi reload.json lên GitHub) để cả thiết bị đã cache cũng cập nhật.
+  const broadcastReloadAll = async () => {
+    const token = makeToken();
+    versionWatcher.current?.broadcast(token);
+    setReloadNotice(token);
+
+    const ghToken = getStoredGitHubToken();
+    if (!ghToken) return; // chưa có token: chỉ đồng bộ các tab cùng máy
+    setReloadBusy(true);
+    try {
+      const written = await publishReloadToken(ghToken, token);
+      notifyLocalTabs(written);
+      setReloadNotice(written);
+    } catch (error) {
+      setReloadNotice(`${token} — lỗi khi ghi lên GitHub: ${error instanceof Error ? error.message : "không rõ"}`);
+    } finally {
+      setReloadBusy(false);
+    }
+  };
+
+  const updateNow = () => {
+    void versionWatcher.current?.updateNow();
+  };
 
   const activeQuestions = useMemo(() => {
     if (mode === "multiple") return multipleQuestions;
@@ -804,6 +850,19 @@ export default function App() {
             </div>
           </div>
 
+          {reloadNotice ? (
+            <div className="reload-banner" role="status">
+              <p>
+                <strong>Đã phát lệnh tải lại</strong> lúc {reloadNotice}. Các máy khác tự tải lại trong
+                khoảng 60 giây; nếu trình duyệt còn giữ bản cũ, bấm “Cập nhật ngay” để lấy bản mới.
+              </p>
+              <div className="reload-banner-actions">
+                <button className="button button--dark" onClick={updateNow} type="button">Cập nhật ngay</button>
+                <button className="reload-banner-close" onClick={() => setReloadNotice(null)} type="button">Đóng</button>
+              </div>
+            </div>
+          ) : null}
+
           <div className="study-toolbar">
             <div className="study-progress-copy" aria-live="polite">
               <span className="active-mode-label">{modeTitle}</span>
@@ -821,6 +880,14 @@ export default function App() {
               <Icon name="arrow" />
               <span>Tự chuyển câu</span>
               <i className="switch-track"><b /></i>
+            </button>
+            <button className="update-now" onClick={updateNow} title="Tải lại trang ngay để lấy bản mới nhất" type="button">
+              <Icon name="shuffle" />
+              <span>Cập nhật</span>
+            </button>
+            <button className="update-now" disabled={reloadBusy} onClick={() => void broadcastReloadAll()} title="Báo mọi thiết bị đang mở tự tải lại trang (cần GitHub token ở trang quản trị)" type="button">
+              <Icon name="wave" />
+              <span>{reloadBusy ? "Đang phát…" : "Tải lại tất cả"}</span>
             </button>
           </div>
             <div className="progress-track" aria-label={`Hoàn thành ${completedCount} trên ${activeQuestions.length} câu`}>
@@ -913,7 +980,10 @@ export default function App() {
           <span className="brand-mark"><Icon name="wave" /></span>
           <span className="brand-name">SÓNG HỌC<span>VẬT LÝ 11</span></span>
         </a>
-        <span>Học chắc từng nhịp.</span>
+        <span className="footer-note">
+          Học chắc từng nhịp. <b>·</b> Bản {APP_VERSION}{" "}
+          <a href="?reload=all" title="Trang quản trị: phát lệnh tải lại cho mọi thiết bị">quản trị</a>
+        </span>
         <a href="#practice">Quay lại luyện tập ↑</a>
       </footer>
     </div>
